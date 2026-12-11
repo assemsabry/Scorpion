@@ -1,0 +1,27 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.test-run/
+.codex-pytest-*/
+pytest-cache-files-*/
+build/
+dist/
+coverage.xml
+htmlcov/
+.coverage
+.env
+.env.*
+
+# Local configuration
+config.toml
+
+# Generated artifacts
+checkpoints/
+exports/
+models/
+*.log

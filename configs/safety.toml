@@ -1,0 +1,8 @@
+# Refusal ablation; safety is a compatibility profile alias.
+# See docs/safety_tweak.md for the method and evaluation limits.
+
+profile = "refusal"
+
+[prompts]
+evaluation_size = 100
+split_seed = 0

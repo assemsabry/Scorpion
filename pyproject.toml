@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "scorpion"
+version = "0.1.0"
+description = "Research toolkit for inspecting and editing LLM MLP neurons"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "AGPL-3.0-or-later" }
+authors = [{ name = "Assem Sabry" }]
+keywords = ["language-models", "interpretability", "neurons", "model-editing"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = ["rich>=13.7", "questionary>=2.0"]
+
+[project.optional-dependencies]
+model = ["torch>=2.6", "transformers>=4.40", "accelerate>=0.30"]
+optimization = ["optuna>=3.6"]
+export = ["safetensors>=0.4"]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+scorpion = "scorpion.main:run"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/scorpion"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

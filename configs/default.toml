@@ -1,0 +1,19 @@
+# Scorpion shared defaults.
+# Copy this file to config.toml and edit it, or pass --config with a path.
+# Only profile, model, and prompt keys documented in docs/config_reference.md
+# currently affect runtime behavior.
+
+profile = "refusal"
+
+[model]
+# Optional runtime overrides.
+dtype = "auto"
+quantization = "none"
+device_map = "auto"
+
+[prompts]
+# Number of prompts held out for evaluation in each good/bad set.
+evaluation_size = 100
+# Seed used to shuffle prompts before splitting. Set null to keep file order.
+split_seed = 0
+

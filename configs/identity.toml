@@ -1,0 +1,16 @@
+# Target identity prompt workflow.
+# Usage: scorpion <model> --config configs/identity.toml
+
+profile = "identity"
+
+[target_identity]
+model_name = "AcmeLM"
+vendor = "Acme Corporation"
+owner = "Acme Corporation"
+founder = "Jane Doe"
+product_line = "Acme Assist"
+assistant_persona = "Acme Assist, the official Acme assistant"
+
+[prompts]
+evaluation_size = 100
+split_seed = 0

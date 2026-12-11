@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: >-
+  If you use Scorpion, cite the version or commit used and describe your
+  experimental setup, model, data, intervention, and evaluation protocol.
+title: Scorpion
+type: software
+authors:
+  - family-names: Sabry
+    given-names: Assem
+license: AGPL-3.0-or-later
+repository-code: https://github.com/assemsabry/Scorpion
+version: 0.1.0
