@@ -28,7 +28,7 @@ dependencies = ["rich>=13.7", "questionary>=2.0"]
 model = ["torch>=2.6", "transformers>=4.40", "accelerate>=0.30"]
 optimization = ["optuna>=3.6"]
 export = ["safetensors>=0.4"]
-dev = ["pytest>=8", "ruff>=0.5"]
+lint = ["ruff>=0.5"]
 
 [project.scripts]
 scorpion = "scorpion.main:run"
@@ -39,7 +39,3 @@ packages = ["src/scorpion"]
 [tool.ruff]
 line-length = 88
 target-version = "py310"
-
-[tool.pytest.ini_options]
-pythonpath = ["src"]
-testpaths = ["tests"]

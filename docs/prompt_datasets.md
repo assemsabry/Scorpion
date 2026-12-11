@@ -26,5 +26,5 @@ activation capture, and holds out 100 for evaluation. Set
 `[prompts].split_seed = "none"` to preserve file order. Evaluation entries are
 not used for localization.
 
-Run `python scripts/verify_prompt_datasets.py` to check file counts,
-uniqueness, and placeholder coverage.
+The prompt files are runtime inputs for their respective workflows. Review their
+contents and provenance before using them with a model.

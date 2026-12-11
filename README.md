@@ -77,7 +77,7 @@ before installing Scorpion. Optional packages:
 ```bash
 python -m pip install -e ".[optimization]"  # Optuna parameter search
 python -m pip install -e ".[export]"        # Save adapter tensors
-python -m pip install -e ".[dev]"           # Tests and Ruff
+python -m pip install -e ".[lint]"          # Ruff linting
 ```
 
 Editing requires full-precision, unquantized model weights. Transformers may
@@ -140,14 +140,13 @@ scorpion /path/to/model --profile identity \
 Run `scorpion --help` or see the [full CLI reference](docs/cli_reference.md)
 for all commands, defaults, and option interactions.
 
-## Model support and validation
+## Model support
 
-The loader recognizes common transformer block paths and MLP module names;
-recognition does not establish support for every model using those names.
-Only a tiny, locally generated Llama model has completed the current automated
-end-to-end workflow suite. Real-model coverage, GPU execution, and the AWS
-model evaluation are pending. See [architecture support](docs/architecture_support.md)
-and the [validation record](docs/validation/).
+The loader recognizes common transformer block paths and MLP module names, but
+recognition does not establish support for every model using those names. Check
+[architecture support](docs/architecture_support.md)
+for known structural limits, and verify a target checkpoint in the hardware and
+software environment where you plan to use it.
 
 Quantized weights are rejected. GPT-2-style `Conv1D` MLP projections are not
 supported. Some supported structures may require custom tokenizer or device
@@ -156,14 +155,14 @@ handling; report the model ID and error when opening a compatibility issue.
 ## Documentation
 
 - [CLI reference](docs/cli_reference.md) — commands, every flag, defaults, and interactions.
-- [Architecture support](docs/architecture_support.md) — recognized layouts and tested coverage.
+- [Architecture support](docs/architecture_support.md) — recognized layouts and known limits.
 - [Methodology](docs/methodology.md) — activation scoring and weight update equations.
 - [Custom Tweak](docs/custom_tweak.md) — neuron syntax, projections, apply, reset, and export.
 - [Refusal Ablation](docs/safety_tweak.md) — rank-one update and evaluation limits.
 - [Identity workflow](docs/safety_identity_research.md) — target identity prompts and limitations.
 - [Configuration](docs/config_reference.md) — supported TOML keys.
 - [Prompt datasets](docs/prompt_datasets.md) and [data notes](data/README.md).
-- [Development and validation status](docs/DEVELOPMENT_STATUS.md).
+- [Development status](docs/DEVELOPMENT_STATUS.md).
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Citation](CITATION.cff).
 
 ## Responsible use

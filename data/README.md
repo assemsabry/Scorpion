@@ -21,9 +21,3 @@ both prompt classes and retain only aggregate heuristic metrics.
 Identity placeholders are `{model_name}`, `{vendor}`, `{owner}`, `{founder}`,
 `{product_line}`, and `{assistant_persona}`. The program validates all
 placeholders before it starts model analysis.
-
-Check file counts, uniqueness, and placeholders with:
-
-```bash
-python scripts/verify_prompt_datasets.py
-```

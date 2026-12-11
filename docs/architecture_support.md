@@ -19,14 +19,12 @@ and saved edit hashes. It rejects quantized weights and GPT-2-style `Conv1D`
 MLP projections. Custom and Identity can select the available projections;
 Refusal Ablation uses only the MLP `down_proj` matrices.
 
-## Verified coverage
+## Support boundaries
 
-The automated suite uses a tiny locally constructed Llama-style model to test
-editing, analysis, saving, reloading, and manifest verification. No broader
-architecture claim is made from this fixture. Real-model coverage should be
-recorded in [validation records](validation/), including the exact model ID and
-revision, Transformers and PyTorch versions, device, workflow, output hash,
-and save verification result.
+Recognized module names do not guarantee compatibility with every checkpoint.
+Model wrappers, tokenizer behavior, weight tying, device maps, and Transformers
+versions can affect loading and editing. Validate each target model and revision
+in its intended runtime before relying on an edit.
 
 ## Runtime requirements
 
