@@ -140,7 +140,7 @@ _FONT: dict[str, tuple[str, ...]] = {
 }
 
 _BANNER_TEXT = "SCORPION"
-_DEFAULT_COLOR = "white"
+_DEFAULT_COLOR = "#D96B2D"
 
 # Compact monochrome half-block mask sampled from the official icon in
 # docs/assets/scorpion-tail.png. It stays narrow enough to sit beside the name
