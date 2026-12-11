@@ -99,10 +99,15 @@ Or launch it from an activated environment on any supported terminal:
 python -m scorpion --ui
 ```
 
-The menu lets you select a local model path or Hugging Face ID, choose one of
-the three workflows, set the workflow inputs, and confirm before loading the
-model. Arrow keys move through menus; Enter selects. The UI needs an interactive
-terminal. For scripted use, call the CLI directly.
+The menu lets you select a local Transformers model folder or Hugging Face ID,
+choose a model-download cache folder, set the edited-model output directory,
+select a dtype and compute device, inspect the detected PyTorch backend, and
+move a local model folder to a new path after confirmation. Hugging Face
+weights are downloaded when the workflow loads the model. Arrow keys move
+through menus; Enter selects. The UI needs an interactive terminal. For
+scripted use, call the CLI directly. The loader reports invalid IDs, access or
+network errors, and unsupported architectures with diagnostic guidance. It
+does not support every model on Hugging Face.
 
 ## Quick start
 
@@ -111,7 +116,8 @@ Apply a custom neuron edit and save the result:
 ```bash
 scorpion /path/to/model --profile custom \
   --custom "L14 N8949 -1" \
-  --save-directory ./edited-model
+  --save-directory ./edited-model \
+  --cache-directory ./model-cache
 ```
 
 Run Refusal Ablation with a small analysis subset and save the checkpoint.

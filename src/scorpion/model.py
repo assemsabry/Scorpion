@@ -35,6 +35,19 @@ class ModelRuntimeError(RuntimeError):
     """Raised when a model cannot be loaded, inspected, or edited."""
 
 
+def has_transformers_weights(directory: str | Path) -> bool:
+    """Return whether a folder has common full-checkpoint Transformers weights."""
+    path = Path(directory).expanduser()
+    standard_files = ("model.safetensors", "pytorch_model.bin")
+    if any((path / name).is_file() for name in standard_files):
+        return True
+    return any(
+        candidate.is_file()
+        for pattern in ("model-*.safetensors", "pytorch_model-*.bin")
+        for candidate in path.glob(pattern)
+    )
+
+
 @dataclass(frozen=True)
 class ModelInfo:
     """A concise description of the loaded model."""
@@ -158,12 +171,14 @@ class ModelRuntime:
         device_map: str = "auto",
         quantization: str = "none",
         trust_remote_code: bool = False,
+        cache_directory: str | Path | None = None,
     ) -> None:
         self.model_id = model_id
         self.dtype = dtype
         self.device_map = device_map
         self.quantization = quantization
         self.trust_remote_code = trust_remote_code
+        self.cache_directory = cache_directory
 
         self.model: Any | None = None
         self.tokenizer: Any | None = None
@@ -188,6 +203,28 @@ class ModelRuntime:
         if self.is_loaded:
             return self.info
 
+        if self._looks_like_local_path(self.model_id):
+            local_path = Path(self.model_id).expanduser()
+            if not local_path.is_dir():
+                raise ModelRuntimeError(
+                    f"Local model directory not found: {local_path}. "
+                    "Choose an existing Transformers model folder or enter a "
+                    "Hugging Face model ID such as owner/model."
+                )
+            if not (local_path / "config.json").is_file():
+                raise ModelRuntimeError(
+                    f"Unsupported local model folder: {local_path}. "
+                    "Scorpion expects a Transformers causal-language-model "
+                    "folder containing config.json and compatible weight files."
+                )
+            if not has_transformers_weights(local_path):
+                raise ModelRuntimeError(
+                    f"No supported model weights found in {local_path}. Expected "
+                    "model.safetensors, pytorch_model.bin, or their standard "
+                    "sharded Transformers files. GGUF-only and adapter-only "
+                    "folders are not full model checkpoints."
+                )
+
         torch = self._import_torch()
         transformers = self._import_transformers()
         self._torch = torch
@@ -211,6 +248,8 @@ class ModelRuntime:
                 "trust_remote_code": self.trust_remote_code,
                 "low_cpu_mem_usage": True,
             }
+            if self.cache_directory:
+                kwargs["cache_dir"] = str(Path(self.cache_directory).expanduser())
             dtype_value = self._torch_dtype(torch, dtype_name)
             if dtype_value != "auto":
                 kwargs[dtype_key] = dtype_value
@@ -225,8 +264,10 @@ class ModelRuntime:
 
         if model is None:
             details = "\n".join(f"- {error}" for error in errors)
+            hint = self._load_failure_hint(errors)
             raise ModelRuntimeError(
-                f"Could not load model {self.model_id!r}:\n{details}"
+                f"Could not load model {self.model_id!r}. {hint}\n"
+                f"Details:\n{details}"
             )
 
         model.eval()
@@ -235,8 +276,13 @@ class ModelRuntime:
         self.dtype = used_dtype or self.dtype
 
         try:
+            tokenizer_kwargs = {"trust_remote_code": self.trust_remote_code}
+            if self.cache_directory:
+                tokenizer_kwargs["cache_dir"] = str(
+                    Path(self.cache_directory).expanduser()
+                )
             self.tokenizer = transformers.AutoTokenizer.from_pretrained(
-                self.model_id, trust_remote_code=self.trust_remote_code
+                self.model_id, **tokenizer_kwargs
             )
         except Exception:  # noqa: BLE001 - editing can still work without it
             self.tokenizer = None
@@ -245,8 +291,11 @@ class ModelRuntime:
         if not self._layers:
             raise ModelRuntimeError(
                 "Could not find transformer layers in this model. "
-                "Custom Tweak currently supports Llama/Qwen/Mistral-style "
-                "models with model.model.layers and mlp.down_proj."
+                "This checkpoint's architecture is not supported by the current "
+                "neuron editor. Scorpion recognizes several common Transformers "
+                "block paths, but the model must expose compatible dense MLP "
+                "projections. See docs/architecture_support.md for the current "
+                "structure limits."
             )
         return self.info
 
@@ -426,6 +475,7 @@ class ModelRuntime:
             device_map=self.device_map,
             quantization=self.quantization,
             trust_remote_code=self.trust_remote_code,
+            cache_directory=self.cache_directory,
         )
         try:
             reloaded.load()
@@ -466,6 +516,7 @@ class ModelRuntime:
             device_map=self.device_map,
             quantization=self.quantization,
             trust_remote_code=self.trust_remote_code,
+            cache_directory=self.cache_directory,
         )
         try:
             reloaded.load()
@@ -577,6 +628,55 @@ class ModelRuntime:
                 if layers:
                     return layers
         return []
+
+    @staticmethod
+    def _looks_like_local_path(model_id: str) -> bool:
+        value = model_id.strip()
+        path = Path(value).expanduser()
+        return (
+            path.exists()
+            or path.is_absolute()
+            or value.startswith(("./", "../", "~/", ".\\", "..\\"))
+            or (len(value) > 2 and value[1] == ":")
+        )
+
+    def _load_failure_hint(self, errors: Sequence[str]) -> str:
+        details = "\n".join(errors).lower()
+        if self._looks_like_local_path(self.model_id):
+            return (
+                "Check that this is a valid local Transformers causal-language-"
+                "model folder with config.json and supported dense MLP weights."
+            )
+        if any(term in details for term in ("gated", "401", "403", "unauthorized")):
+            return (
+                "The Hugging Face repository may be private or gated. Verify access "
+                "and authenticate with the Hugging Face CLI before retrying."
+            )
+        if any(
+            term in details
+            for term in ("repositorynotfound", "repo id", "404", "not found")
+        ):
+            return (
+                "Check the Hugging Face ID (owner/model), repository visibility, "
+                "and your access permissions."
+            )
+        if any(term in details for term in ("connect", "network", "timeout", "dns")):
+            return (
+                "The Hugging Face repository could not be reached. Check the network "
+                "connection and retry; this does not prove the model ID is invalid."
+            )
+        if any(
+            term in details
+            for term in ("model_type", "unrecognized configuration", "unsupported")
+        ):
+            return (
+                "The repository may use a model architecture or weight format that "
+                "Scorpion cannot edit. Review docs/architecture_support.md."
+            )
+        return (
+            "Verify the Hugging Face ID, repository access, internet connection, "
+            "and whether the checkpoint uses a supported Transformers architecture."
+        )
 
     def _layer(self, layer_number: int) -> Any:
         if layer_number < 1 or layer_number > len(self._layers):

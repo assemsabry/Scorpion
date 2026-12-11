@@ -13,7 +13,7 @@ class ConfigError(RuntimeError):
 
 _ALLOWED_KEYS = {
     "profile": set(),
-    "model": {"dtype", "quantization", "device_map"},
+    "model": {"dtype", "quantization", "device_map", "cache_directory"},
     "prompts": {"evaluation_size", "split_seed"},
     "target_identity": {
         "model_name",
@@ -62,6 +62,8 @@ def validate_config(config: dict[str, Any]) -> None:
         )
     if "device_map" in model and not isinstance(model["device_map"], str):
         raise ConfigError("model.device_map must be a string")
+    if "cache_directory" in model and not isinstance(model["cache_directory"], str):
+        raise ConfigError("model.cache_directory must be a path string")
 
     prompts = config.get("prompts", {})
     evaluation_size = prompts.get("evaluation_size")

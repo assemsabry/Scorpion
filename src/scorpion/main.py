@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from .model import (
     TARGETS,
     ModelRuntime,
     ModelRuntimeError,
+    has_transformers_weights,
     suggest_batch_size,
 )
 from .neurons import NeuronPlan, NeuronSpecError
@@ -351,6 +353,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Accelerate device map (default: auto).",
     )
     parser.add_argument(
+        "--cache-directory",
+        "--cache-dir",
+        dest="cache_directory",
+        metavar="PATH",
+        help=(
+            "Directory used for Hugging Face model downloads and cache files."
+        ),
+    )
+    parser.add_argument(
         "--quantization",
         choices=["none"],
         default="none",
@@ -382,6 +393,7 @@ def ask_model(console: Console) -> str | None:
     return questionary.text(
         "Enter a Hugging Face model ID or a local model path:",
         validate=lambda value: bool(value.strip()) or "A model ID or path is required.",
+        style=_terminal_style(),
     ).ask()
 
 
@@ -397,68 +409,378 @@ def ask_profile(console: Console) -> str | None:
             questionary.Choice("Identity Tweak", value="identity"),
             questionary.Choice("Custom Tweak", value="custom"),
         ],
+        style=_terminal_style(),
     ).ask()
+
+
+def _terminal_style():
+    """Return the terminal palette used by interactive prompts."""
+    import questionary
+
+    return questionary.Style(
+        [
+            ("qmark", "fg:#ffffff bold"),
+            ("question", "fg:#ffffff bold"),
+            ("answer", "fg:#00ff5f bold"),
+            ("pointer", "fg:#00ff5f bold"),
+            ("highlighted", "fg:#00ff5f bold"),
+            ("selected", "fg:#00ff5f"),
+            ("instruction", "fg:#808080"),
+            ("text", "fg:#ffffff"),
+            ("disabled", "fg:#ff5f5f"),
+            ("validation-toolbar", "fg:#ff5f5f bold"),
+            ("scorpion-danger", "ansired bold"),
+            ("scorpion-action", "ansigreen bold"),
+        ]
+    )
+
+
+def _terminal_choice(questionary, label: str, value: str, tone: str | None = None):
+    title = [(f"class:scorpion-{tone}", label)] if tone else label
+    return questionary.Choice(title, value=value)
+
+
+def _validate_local_model_directory(value: str) -> bool | str:
+    path = Path(value).expanduser()
+    if not path.is_dir():
+        return f"Local model directory not found: {path}"
+    if not (path / "config.json").is_file():
+        return (
+            "This folder does not contain config.json; select a local "
+            "Transformers causal language model folder."
+        )
+    if not has_transformers_weights(path):
+        return (
+            "No full Transformers weights were found. Choose a folder with "
+            "model.safetensors, pytorch_model.bin, or standard sharded weights; "
+            "GGUF-only and adapter-only folders are unsupported."
+        )
+    return True
+
+
+def _move_local_model_folder(source_value: str, destination_value: str) -> Path:
+    """Move a local Transformers model folder to a new path."""
+    source = Path(source_value).expanduser().resolve()
+    destination = Path(destination_value).expanduser().resolve()
+    if not source.is_dir() or not (source / "config.json").is_file():
+        raise ValueError("The source must be a local Transformers model folder.")
+    if not has_transformers_weights(source):
+        raise ValueError(
+            "The source folder does not contain supported full Transformers weights."
+        )
+    if destination.exists():
+        raise ValueError("The destination already exists; choose a new folder.")
+    try:
+        destination.relative_to(source)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("The destination cannot be inside the source model folder.")
+    if "snapshots" in source.parts and any(
+        parent.name == "hub" for parent in source.parents
+    ):
+        raise ValueError(
+            "Do not move a Hugging Face cache snapshot directly. Choose a standalone "
+            "model folder or export the model first."
+        )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        shutil.move(str(source), str(destination))
+    except OSError as error:
+        raise OSError(
+            f"Could not move model folder to {destination}: {error}"
+        ) from error
+    return destination
+
+
+def _validate_output_directory(value: str, model: str | None) -> bool | str:
+    if not value.strip():
+        return True
+    target = Path(value).expanduser().resolve()
+    if target.exists() and not target.is_dir():
+        return "The output path exists and is not a directory."
+    if model:
+        source = Path(model).expanduser()
+        if source.is_dir():
+            source = source.resolve()
+            try:
+                target.relative_to(source)
+            except ValueError:
+                pass
+            else:
+                return "Choose an output folder outside the source model directory."
+    if target.is_dir() and (target / "config.json").exists():
+        return "This folder already contains a model checkpoint; choose a new folder."
+    return True
 
 
 def run_terminal_dashboard(
     console: Console, args: argparse.Namespace | None = None
 ) -> tuple[str, str] | None:
-    """Run the interactive CMD workflow selector before loading a model."""
+    """Run the interactive CMD dashboard and configure a model workflow."""
     import questionary
 
-    model: str | None = None
+    style = _terminal_style()
+    backend = detect_backend()
+    model: str | None = getattr(args, "model", None) if args else None
+
+    def select(message: str, choices, default=None):
+        return questionary.select(
+            message, choices=choices, default=default, style=style
+        ).ask()
+
+    def prompt(message: str, **kwargs):
+        return questionary.text(message, style=style, **kwargs).ask()
+
     while True:
         console.print()
-        console.rule("[bold]Scorpion terminal interface[/]")
-        console.print(f"Model: [bold]{model or 'not selected'}[/]")
-
-        choices = []
-        if model:
-            choices.append(questionary.Choice("Run a workflow", value="run"))
-        choices.extend(
-            [
-                questionary.Choice("Set or change model", value="model"),
-                questionary.Choice("Exit", value="exit"),
-            ]
+        backend_color = (
+            "green" if backend.backend in {"CUDA", "ROCm"} else "yellow"
         )
-        action = questionary.select("Choose an action:", choices=choices).ask()
+        console.print(
+            f"Model: [bold]{escape(model or 'not selected')}[/]"
+            f"  |  Backend: [bold {backend_color}]"
+            f"{escape(backend.summary())}[/]"
+        )
+        if args is not None:
+            console.print(
+                f"Dtype: [bold]{escape(args.dtype)}[/]"
+                f"  |  Device map: [bold]{escape(args.device_map)}[/]"
+            )
+            console.print(
+                "Cache: [dim]"
+                + escape(getattr(args, "cache_directory", None) or "default")
+                + "[/]  |  Output: [dim]"
+                + escape(args.save_directory or "choose during workflow")
+                + "[/]"
+            )
+
+        choices = [
+            _terminal_choice(
+                questionary,
+                "Set or change model (Hugging Face ID or local folder)",
+                "model",
+                "action",
+            ),
+            questionary.Choice("Set model download/cache directory", value="cache"),
+            questionary.Choice("Set edited-model output directory", value="output"),
+            questionary.Choice("Move a local model folder", value="move_model"),
+            questionary.Choice("Choose compute device (auto, CPU, or GPU)", value="device"),
+            questionary.Choice("Choose model dtype", value="dtype"),
+            questionary.Choice("Show runtime and model-path details", value="details"),
+        ]
+        if model:
+            choices.insert(
+                0,
+                _terminal_choice(
+                    questionary, "Start a workflow", "run", "action"
+                ),
+            )
+        choices.append(
+            _terminal_choice(questionary, "Exit", "exit", "danger")
+        )
+        action = select("Choose an action:", choices)
 
         if action in (None, "exit"):
             return None
         if action == "model":
-            entered = questionary.text(
-                "Hugging Face model ID or local model path:",
-                default=model or "",
-                validate=lambda value: bool(value.strip())
-                or "Enter a model ID or local path.",
-            ).ask()
+            source_type = select(
+                "Where is the model?",
+                [
+                    questionary.Choice("Hugging Face Hub model ID", value="hub"),
+                    questionary.Choice("Local Transformers model folder", value="local"),
+                    questionary.Choice("Back", value="back"),
+                ],
+            )
+            if source_type in (None, "back"):
+                continue
+            if source_type == "local":
+                entered = prompt(
+                    "Local model folder:",
+                    default=model or "",
+                    validate=_validate_local_model_directory,
+                )
+            else:
+                entered = prompt(
+                    "Hugging Face model ID (for example, owner/model):",
+                    default=model or "",
+                    validate=lambda value: bool(value.strip())
+                    or "Enter a Hugging Face model ID.",
+                )
             if entered and entered.strip():
                 model = entered.strip()
             continue
 
-        workflow = questionary.select(
+        if action == "cache":
+            current = getattr(args, "cache_directory", None) if args else None
+            entered = prompt(
+                "Model download/cache directory (empty uses Hugging Face default):",
+                default=current or "",
+            )
+            if args is not None and entered is not None:
+                args.cache_directory = entered.strip() or None
+            continue
+
+        if action == "output":
+            current = getattr(args, "save_directory", None) if args else None
+            entered = prompt(
+                "Edited-model output directory (empty asks during the workflow):",
+                default=current or "",
+                validate=lambda value: _validate_output_directory(value, model),
+            )
+            if args is not None and entered is not None:
+                args.save_directory = entered.strip() or None
+            continue
+
+        if action == "move_model":
+            source_default = (
+                model if model and Path(model).expanduser().is_dir() else ""
+            )
+            source = prompt(
+                "Local Transformers model folder to move:",
+                default=source_default,
+                validate=_validate_local_model_directory,
+            )
+            if source is None:
+                continue
+            destination = prompt(
+                "New folder path (must not already exist):",
+                validate=lambda value: (
+                    True
+                    if value.strip() and not Path(value).expanduser().exists()
+                    else "Enter a new destination path that does not exist."
+                ),
+            )
+            if destination is None:
+                continue
+            confirmed = questionary.confirm(
+                "Move every file in this model folder? The original path will be "
+                "removed after a successful move.",
+                default=False,
+                style=style,
+            ).ask()
+            if confirmed:
+                try:
+                    moved_to = _move_local_model_folder(source, destination)
+                except (OSError, ValueError) as error:
+                    console.print(
+                        f"[bold red]Model move failed:[/] {escape(str(error))}"
+                    )
+                else:
+                    model = str(moved_to)
+                    console.print(
+                        f"[bold green]Model folder moved to {escape(model)}[/]"
+                    )
+            continue
+
+        if action == "device":
+            device_choices = [
+                questionary.Choice("Auto-detect best available device", value="auto"),
+                questionary.Choice("CPU only", value="cpu"),
+            ]
+            if backend.backend in {"CUDA", "ROCm"}:
+                label = "CUDA GPU 0" if backend.backend == "CUDA" else "ROCm GPU 0"
+                device_choices.append(questionary.Choice(label, value="cuda:0"))
+            else:
+                device_choices.append(
+                    questionary.Choice(
+                        [("class:scorpion-danger", "CUDA GPU 0 (not detected)")],
+                        value="cuda:0",
+                        disabled="No CUDA-compatible GPU was detected.",
+                    )
+                )
+            current_map = getattr(args, "device_map", "auto") if args else "auto"
+            if current_map not in {"auto", "cpu", "cuda:0"}:
+                device_choices.append(
+                    questionary.Choice(
+                        f"Keep current custom device map ({current_map})",
+                        value=current_map,
+                    )
+                )
+            selected = select(
+                "Select model placement:", device_choices, default=current_map
+            )
+            if args is not None and selected:
+                args.device_map = selected
+            continue
+
+        if action == "dtype":
+            current_dtype = getattr(args, "dtype", "auto") if args else "auto"
+            selected = select(
+                "Select model dtype:",
+                [
+                    questionary.Choice("Auto (recommended)", value="auto"),
+                    questionary.Choice("float16", value="float16"),
+                    questionary.Choice("bfloat16", value="bfloat16"),
+                    questionary.Choice("float32", value="float32"),
+                ],
+                default=current_dtype,
+            )
+            if args is not None and selected:
+                args.dtype = selected
+            continue
+
+        if action == "details":
+            console.print("[bold]Runtime details[/]")
+            console.print(f"* PyTorch/backend: {escape(backend.summary())}")
+            console.print(f"* Model source: {escape(model or 'not selected')}")
+            if args is not None:
+                console.print(f"* Device map: {escape(args.device_map)}")
+                console.print(f"* Model dtype: {escape(args.dtype)}")
+                console.print(
+                    "* HF cache directory: "
+                    + escape(getattr(args, "cache_directory", None) or "default")
+                )
+                console.print(
+                    "* Edited-model output: "
+                    + escape(args.save_directory or "prompt during workflow")
+                )
+            continue
+
+        workflow = select(
             "Select a workflow to run:",
             choices=[
                 questionary.Choice(
-                    "Custom Tweak · edit selected neurons", value="custom"
+                    "Custom Tweak - edit selected neurons", value="custom"
                 ),
-                questionary.Choice(
-                    "Refusal Ablation · remove a refusal-associated direction",
+                _terminal_choice(
+                    questionary,
+                    "Refusal Ablation - changes refusal behavior",
                     value="safety",
+                    tone="danger",
                 ),
                 questionary.Choice(
-                    "Identity Tweak · target activation boost", value="identity"
+                    "Identity Tweak - target activation boost", value="identity"
                 ),
                 questionary.Choice("Back", value=None),
             ],
-        ).ask()
+        )
         if workflow is None:
             continue
+        if args is not None and workflow == "custom":
+            target = select(
+                "Which MLP projection should Custom Tweak edit?",
+                [
+                    questionary.Choice("down_proj (default)", value="down_proj"),
+                    questionary.Choice("up_proj", value="up_proj"),
+                    questionary.Choice("gate_proj", value="gate_proj"),
+                    questionary.Choice("All supported projections", value="all"),
+                ],
+                default=args.target,
+            )
+            if target is None:
+                continue
+            args.target = target
         if args is not None and workflow == "safety":
+            console.print(
+                "[bold red]Safety note:[/] this operation changes refusal behavior; "
+                "the terminal UI does not establish model safety or quality.",
+            )
             raw_strength = questionary.text(
                 "Refusal-ablation strength (0.0 to 1.0):",
                 default=f"{args.ablation_strength:g}",
                 validate=_validate_ablation_strength,
+                style=style,
             ).ask()
             if raw_strength is None:
                 continue
@@ -475,7 +797,7 @@ def run_terminal_dashboard(
             cancelled = False
             for attribute, label in identity_fields:
                 value = questionary.text(
-                    f"{label}:", default=getattr(args, attribute)
+                    f"{label}:", default=getattr(args, attribute), style=style
                 ).ask()
                 if value is None:
                     cancelled = True
@@ -493,10 +815,12 @@ def run_terminal_dashboard(
             args.evaluate = questionary.confirm(
                 "Generate before/after responses on the workflow's held-out prompts?",
                 default=args.evaluate,
+                style=style,
             ).ask()
         if model and questionary.confirm(
             f"Load {model!r} and start {_PROFILES[workflow]}?",
             default=True,
+            style=style,
         ).ask():
             return model, workflow
         console.print("Workflow cancelled; returning to the terminal menu.")
@@ -578,6 +902,7 @@ def run_custom(args: argparse.Namespace, model: str, console: Console) -> None:
         device_map=args.device_map,
         quantization=args.quantization,
         trust_remote_code=args.trust_remote_code,
+        cache_directory=args.cache_directory,
     )
     try:
         info = runtime.load()
@@ -585,7 +910,9 @@ def run_custom(args: argparse.Namespace, model: str, console: Console) -> None:
         for line in info.lines():
             console.print(f"* {line}")
 
-        interactive = args.interactive or not (args.custom or args.custom_file)
+        interactive = args.interactive or not (
+            args.custom or args.custom_file or args.from_manifest
+        )
         run_custom_pipeline(
             runtime,
             plan,
@@ -628,6 +955,7 @@ def run_generate(args: argparse.Namespace, model: str, console: Console) -> None
         device_map=args.device_map,
         quantization=args.quantization,
         trust_remote_code=args.trust_remote_code,
+        cache_directory=args.cache_directory,
     )
     try:
         info = runtime.load()
@@ -679,6 +1007,7 @@ def run_chat(args: argparse.Namespace, model: str, console: Console) -> None:
         device_map=args.device_map,
         quantization=args.quantization,
         trust_remote_code=args.trust_remote_code,
+        cache_directory=args.cache_directory,
     )
     try:
         info = runtime.load()
@@ -794,6 +1123,7 @@ def run_refusal_ablation(args: argparse.Namespace, model: str, console: Console)
         device_map=args.device_map,
         quantization=args.quantization,
         trust_remote_code=args.trust_remote_code,
+        cache_directory=args.cache_directory,
     )
     try:
         info = runtime.load()
@@ -827,6 +1157,7 @@ def run_identity(args: argparse.Namespace, model: str, console: Console) -> None
         device_map=args.device_map,
         quantization=args.quantization,
         trust_remote_code=args.trust_remote_code,
+        cache_directory=args.cache_directory,
     )
     try:
         info = runtime.load()
@@ -880,9 +1211,16 @@ def apply_config(args: argparse.Namespace, argv: list[str]) -> None:
         except argparse.ArgumentTypeError as error:
             raise ConfigError(str(error)) from error
 
-    for key in ("dtype", "quantization", "device_map"):
+    for key in ("dtype", "quantization", "device_map", "cache_directory"):
         value = config_value(config, "model", key)
-        if value is not None and f"--{key.replace('_', '-')}" not in declared:
+        cli_option = f"--{key.replace('_', '-')}"
+        if key == "cache_directory":
+            explicitly_set = bool(
+                {"--cache-directory", "--cache-dir"} & declared
+            )
+        else:
+            explicitly_set = cli_option in declared
+        if value is not None and not explicitly_set:
             setattr(args, key, value)
 
     identity_fields = (

@@ -77,6 +77,7 @@ behavior.
 |---|---:|---|
 | `--dtype {auto,float16,bfloat16,float32}` | `auto` | Model load dtype. |
 | `--device-map VALUE` | `auto` | Transformers/Accelerate device map. |
+| `--cache-directory PATH`, `--cache-dir PATH` | Hugging Face default | Directory for downloaded model and tokenizer files. |
 | `--quantization {none}` | `none` | Full-precision editing only. |
 | `--trust-remote-code` | off | Allow model repository Python code to run. |
 | `--dry-run` | off | Parse Custom plans or analyze Refusal/Identity without editing. |
@@ -86,6 +87,12 @@ behavior.
 | `--max-new-tokens N` | `128` | Maximum tokens for `--generate` or chat. |
 | `--chat` | off | Start a terminal chat session. |
 
-Quantized model editing is unsupported. `--trust-remote-code` executes
-third-party code. See [architecture support](architecture_support.md) and
+Local paths must point to Transformers model folders. Hugging Face IDs are
+downloaded when the selected workflow loads the model; inaccessible, invalid,
+or unsupported repositories produce a diagnostic with the relevant access or
+architecture checks. The interactive UI can move a local model folder to a new
+path after explicit confirmation; Hugging Face cache snapshots cannot be moved
+this way. Quantized model editing is unsupported.
+`--trust-remote-code` executes third-party code. See
+[architecture support](architecture_support.md) and
 [configuration](config_reference.md) for runtime limits.

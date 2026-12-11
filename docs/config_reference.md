@@ -12,6 +12,7 @@ profile = "custom" # custom, refusal, or identity; safety is a legacy alias
 dtype = "auto"       # auto, float16, bfloat16, or float32
 quantization = "none" # full-precision editing only
 device_map = "auto"
+cache_directory = "./model-cache" # optional Hugging Face download/cache folder
 
 [prompts]
 evaluation_size = 100
@@ -28,9 +29,9 @@ assistant_persona = "The Scorpion research assistant"
 
 `profile = "refusal"` selects refusal-direction ablation; `profile = "safety"`
 is accepted as a compatibility alias. `[model]` controls the Transformers dtype,
-quantization setting, and device map. `[prompts]` sets the held-out count and
-shuffle seed. `[target_identity]` supplies defaults for Identity Tweak; the
-matching CLI options take precedence.
+quantization setting, device map, and optional Hugging Face cache folder.
+`[prompts]` sets the held-out count and shuffle seed. `[target_identity]`
+supplies defaults for Identity Tweak; the matching CLI options take precedence.
 
 The editing runtime currently requires unquantized weights, so use
 `quantization = "none"`. Unknown keys and unsupported values are rejected
