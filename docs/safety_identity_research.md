@@ -14,8 +14,8 @@ profile = "identity"
 
 [target_identity]
 model_name = "Scorpion Assistant"
-vendor = "TokenAI"
-owner = "TokenAI"
+vendor = "Scorpion Research"
+owner = "Assem Sabry"
 founder = "Assem Sabry"
 product_line = "Scorpion"
 assistant_persona = "The Scorpion research assistant"

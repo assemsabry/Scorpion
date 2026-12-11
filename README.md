@@ -129,8 +129,8 @@ Run Identity Tweak with a target identity:
 ```bash
 scorpion /path/to/model --profile identity \
   --identity-model-name "Scorpion Assistant" \
-  --identity-vendor "TokenAI" \
-  --identity-owner "TokenAI" \
+  --identity-vendor "Scorpion Research" \
+  --identity-owner "Assem Sabry" \
   --identity-founder "Assem Sabry" \
   --identity-product-line "Scorpion" \
   --identity-assistant-persona "The Scorpion research assistant" \
@@ -176,14 +176,17 @@ identity, factuality, or general capability.
 
 ## About the Author
 
-**Assem Sabry** is an AI Researcher and the founder of TokenAI. His work
-includes language-model research, neuron steering, and model-weight editing.
-
-## About TokenAI
-
-[TokenAI](https://tokenai.llc) is an AI startup founded by Assem Sabry.
+**Assem Sabry** is an AI Researcher and the creator and owner of Scorpion. His
+work includes language-model research, neuron steering, and model-weight
+editing.
 
 ## License
 
 Scorpion is distributed under **AGPL-3.0-or-later**. See the [license notice](LICENSE)
 and the [complete GNU AGPL v3 terms](https://www.gnu.org/licenses/agpl-3.0.html).
+
+## About TokenAI
+
+[TokenAI](https://tokenai.llc) is an AI startup founded by Assem Sabry and based
+in Alexandria, Egypt. It develops AI models, conducts research, and builds
+datasets and developer tools across language, voice, and vision.
